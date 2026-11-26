@@ -16,6 +16,8 @@ Run:  python3 summarise.py
 import json
 import os
 import sys
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -113,8 +115,22 @@ def summarise_one(paper: dict, base_url: str, api_key: str, model: str) -> dict:
             "User-Agent": AI_USER_AGENT,
         },
     )
-    with urllib.request.urlopen(req, timeout=60) as r:
-        data = json.loads(r.read())
+    # Groq's free tier also caps how much we can ask per minute. Fire all
+    # 31 papers at once and most calls bounce with HTTP 429 - run #2 on
+    # 2026-11-26 summarised only 8 of 31 that way. So: on a 429 (or a
+    # transient 5xx), wait and retry the same paper instead of dropping it.
+    data = None
+    for attempt in range(5):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                data = json.loads(r.read())
+            break
+        except urllib.error.HTTPError as e:
+            if e.code not in (429, 500, 502, 503) or attempt == 4:
+                raise
+            wait = int(e.headers.get("Retry-After") or 0) or 15 * (attempt + 1)
+            print(f"    rate limited (HTTP {e.code}) - waiting {wait}s, retrying")
+            time.sleep(wait)
     summary = json.loads(data["choices"][0]["message"]["content"])
     return {k: clean_text(v) if isinstance(v, str) else v
             for k, v in summary.items()}
@@ -136,8 +152,13 @@ def main() -> None:
             continue  # nothing to simplify honestly - skip
         try:
             s = summarise_one(p, base_url, api_key, model)
+            if not (s.get("headline") or "").strip():
+                # The model occasionally returns an empty headline. Fall
+                # back to the paper's own title rather than post a blank.
+                s["headline"] = clean_text(p["title"])[:80]
             out.append({**p, "summary": s})
             print(f"  summarised: {s.get('headline', p['title'])[:70]}")
+            time.sleep(3)  # pace the calls - stay under the per-minute cap
         except Exception as e:
             print(f"  ! failed for PMID {p.get('pmid')}: {e}")
     (HERE / "digest_with_summaries.json").write_text(json.dumps(out, indent=2))
