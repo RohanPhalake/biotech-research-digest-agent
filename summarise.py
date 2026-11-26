@@ -1,9 +1,18 @@
 #!/usr/bin/env python3
 """
 Biotech Research Digest Agent - Stage 2: the brain.
-Reads digest_data.json (from fetch.py), sends each paper's title + abstract
-to an AI model, and gets back a simple, student-friendly summary in the
-digest format. Writes digest_with_summaries.json.
+Reads digest_data.json (from fetch.py), picks the day's best papers, sends
+each chosen paper's title + abstract to an AI model, and gets back a simple,
+student-friendly summary in the digest format. Writes
+digest_with_summaries.json.
+
+How many papers make the digest? Rohan's call (2026-11-26): nobody reads
+31 papers with their morning tea. The fetcher casts a wide net (~31
+papers); the brain then CHOOSES the 8 most important ones for the day -
+judged on the importance of the finding, relevance to the syllabus
+subjects, and variety across topics - and only those 8 are summarised
+and posted. If the choosing call ever fails, a simple topic round-robin
+takes over, so the digest never depends on one call succeeding.
 
 The AI connection is provider-agnostic (any OpenAI-compatible API) and is
 configured ONLY through environment variables - keys never live in code:
@@ -22,6 +31,7 @@ import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).parent
+DIGEST_SIZE = 8  # papers per day - Rohan's decision, 2026-11-26
 
 # Groq sits behind Cloudflare, which refuses requests that arrive with
 # Python's default user agent (HTTP 403, error 1010) - above all from
@@ -43,8 +53,8 @@ _CHAR_FIXES = {
     "‐": "-",   # hyphen
     "­": "",    # soft hyphen -> drop
     "−": "-",   # minus sign
-    " ": " ",   # thin space
-    " ": " ",   # non-breaking space
+    " ": " ",   # thin space
+    " ": " ",   # non-breaking space
 }
 _GREEK_WORDS = {"α": "alpha", "β": "beta", "γ": "gamma",
                 "δ": "delta", "κ": "kappa", "λ": "lambda"}
@@ -71,6 +81,115 @@ def clean_text(text: str) -> str:
         # anything else undrawable is dropped - never a black box
     return "".join(out)
 
+
+def chat_json(base_url: str, api_key: str, model: str, prompt: str) -> dict:
+    """One chat call that must return a JSON object, with patience built in.
+
+    Groq's free tier caps how much we can ask per minute. Fire calls in a
+    burst and they bounce with HTTP 429 - run #2 on 2026-11-26 summarised
+    only 8 of 31 that way. So on a 429 (or a transient 5xx) this waits and
+    retries the same call instead of giving up on it.
+    """
+    body = json.dumps({
+        "model": model,
+        "messages": [{"role": "user", "content": prompt}],
+        "temperature": 0.3,
+        "response_format": {"type": "json_object"},
+    }).encode()
+    req = urllib.request.Request(
+        f"{base_url.rstrip('/')}/chat/completions",
+        data=body,
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {api_key}",
+            "User-Agent": AI_USER_AGENT,
+        },
+    )
+    data = None
+    for attempt in range(5):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                data = json.loads(r.read())
+            break
+        except urllib.error.HTTPError as e:
+            if e.code not in (429, 500, 502, 503) or attempt == 4:
+                raise
+            wait = int(e.headers.get("Retry-After") or 0) or 15 * (attempt + 1)
+            print(f"    rate limited (HTTP {e.code}) - waiting {wait}s, retrying")
+            time.sleep(wait)
+    return json.loads(data["choices"][0]["message"]["content"])
+
+
+SELECT_PROMPT = """You choose the papers for a daily research digest read by BSc Biotechnology students in India.
+
+From the list below, choose exactly {n} papers that are most valuable for these students. Judge each paper by:
+- How important or surprising the finding is
+- How relevant it is to their studies. Their core subjects are Cell Biology, Biochemistry and Molecular Biology. Their other topics are Genetics, CRISPR and Gene Editing, Cancer Research, Microbiome, Immunology and Vaccines, Brain and Alzheimer's, Diabetes and Metabolism, Antibiotic Resistance, Plant Biotech and AI in Biology.
+- Variety. Do not pick more than 2 papers from the same topic.
+
+Output ONLY a JSON object in this shape:
+  {{"selected": ["pmid", "pmid"]}}
+List the chosen PubMed IDs in order, most important first.
+
+Papers:
+{listing}
+"""
+
+
+def round_robin_pick(papers: list[dict], n: int) -> list[dict]:
+    """Fallback chooser: one paper per topic in turn, so the digest always
+    covers a spread of subjects even if the AI choosing call fails."""
+    by_topic: dict[str, list[dict]] = {}
+    for p in papers:
+        by_topic.setdefault(p.get("topic", ""), []).append(p)
+    picked: list[dict] = []
+    while len(picked) < n:
+        progressed = False
+        for plist in by_topic.values():
+            if plist and len(picked) < n:
+                picked.append(plist.pop(0))
+                progressed = True
+        if not progressed:
+            break
+    return picked
+
+
+def select_papers(papers: list[dict], base_url: str, api_key: str,
+                  model: str, n: int = DIGEST_SIZE) -> list[dict]:
+    """Choose the day's digest papers from everything the fetcher found."""
+    if len(papers) <= n:
+        return papers
+    listing = "\n\n".join(
+        f"PMID {p['pmid']} | Topic: {p.get('topic', '')} | Journal: "
+        f"{p.get('journal', '')}\nTitle: {p['title']}\n"
+        f"Abstract start: {p.get('abstract', '')[:300]}"
+        for p in papers
+    )
+    try:
+        answer = chat_json(base_url, api_key, model,
+                           SELECT_PROMPT.format(n=n, listing=listing))
+        by_pmid = {p["pmid"]: p for p in papers}
+        chosen, used = [], set()
+        for pmid in answer.get("selected", []):
+            pmid = str(pmid)
+            if pmid in by_pmid and pmid not in used:
+                chosen.append(by_pmid[pmid])
+                used.add(pmid)
+        if len(chosen) < n:  # top up with the round-robin spread
+            rest = [p for p in round_robin_pick(
+                [p for p in papers if p["pmid"] not in used], n) ]
+            for p in rest:
+                if len(chosen) >= n:
+                    break
+                chosen.append(p)
+        if chosen:
+            print(f"  brain selected {len(chosen)} of {len(papers)} papers")
+            return chosen[:n]
+    except Exception as e:
+        print(f"  ! selection call failed ({e}) - using topic round-robin")
+    return round_robin_pick(papers, n)
+
+
 PROMPT = """You simplify new biotech research for BSc Biotechnology students in India.
 
 Rules:
@@ -93,45 +212,11 @@ Abstract: {abstract}
 
 
 def summarise_one(paper: dict, base_url: str, api_key: str, model: str) -> dict:
-    body = json.dumps({
-        "model": model,
-        "messages": [{
-            "role": "user",
-            "content": PROMPT.format(
-                title=paper["title"],
-                journal=paper.get("journal", ""),
-                abstract=paper.get("abstract", "")[:4000],
-            ),
-        }],
-        "temperature": 0.3,
-        "response_format": {"type": "json_object"},
-    }).encode()
-    req = urllib.request.Request(
-        f"{base_url.rstrip('/')}/chat/completions",
-        data=body,
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {api_key}",
-            "User-Agent": AI_USER_AGENT,
-        },
-    )
-    # Groq's free tier also caps how much we can ask per minute. Fire all
-    # 31 papers at once and most calls bounce with HTTP 429 - run #2 on
-    # 2026-11-26 summarised only 8 of 31 that way. So: on a 429 (or a
-    # transient 5xx), wait and retry the same paper instead of dropping it.
-    data = None
-    for attempt in range(5):
-        try:
-            with urllib.request.urlopen(req, timeout=60) as r:
-                data = json.loads(r.read())
-            break
-        except urllib.error.HTTPError as e:
-            if e.code not in (429, 500, 502, 503) or attempt == 4:
-                raise
-            wait = int(e.headers.get("Retry-After") or 0) or 15 * (attempt + 1)
-            print(f"    rate limited (HTTP {e.code}) - waiting {wait}s, retrying")
-            time.sleep(wait)
-    summary = json.loads(data["choices"][0]["message"]["content"])
+    summary = chat_json(base_url, api_key, model, PROMPT.format(
+        title=paper["title"],
+        journal=paper.get("journal", ""),
+        abstract=paper.get("abstract", "")[:4000],
+    ))
     return {k: clean_text(v) if isinstance(v, str) else v
             for k, v in summary.items()}
 
@@ -146,10 +231,12 @@ def main() -> None:
         sys.exit(1)
 
     papers = json.loads((HERE / "digest_data.json").read_text())
+    papers = [p for p in papers if p.get("abstract")]
+    chosen = select_papers(papers, base_url, api_key, model)
+    print(f"Today's digest: {len(chosen)} papers (from {len(papers)} fetched)")
+
     out = []
-    for p in papers:
-        if not p.get("abstract"):
-            continue  # nothing to simplify honestly - skip
+    for p in chosen:
         try:
             s = summarise_one(p, base_url, api_key, model)
             if not (s.get("headline") or "").strip():
