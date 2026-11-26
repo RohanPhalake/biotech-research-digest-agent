@@ -21,6 +21,16 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 
+# Groq sits behind Cloudflare, which refuses requests that arrive with
+# Python's default user agent (HTTP 403, error 1010) - above all from
+# datacenter IPs like GitHub Actions runners. A normal browser user agent
+# fixes it. Learned the hard way: the first live workflow run on
+# 2026-11-26 fetched 31 papers and got 403 on every single summary call.
+AI_USER_AGENT = (
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+)
+
 # Rohan's rule (2026-11-26): a published digest must NEVER show black boxes.
 # AI models sometimes emit characters the PDF font (Helvetica, WinAnsi)
 # cannot draw - above all U+2011, the non-breaking hyphen, which reportlab
@@ -31,8 +41,8 @@ _CHAR_FIXES = {
     "‐": "-",   # hyphen
     "­": "",    # soft hyphen -> drop
     "−": "-",   # minus sign
-    " ": " ",   # thin space
-    " ": " ",   # non-breaking space
+    " ": " ",   # thin space
+    " ": " ",   # non-breaking space
 }
 _GREEK_WORDS = {"α": "alpha", "β": "beta", "γ": "gamma",
                 "δ": "delta", "κ": "kappa", "λ": "lambda"}
@@ -100,6 +110,7 @@ def summarise_one(paper: dict, base_url: str, api_key: str, model: str) -> dict:
         headers={
             "Content-Type": "application/json",
             "Authorization": f"Bearer {api_key}",
+            "User-Agent": AI_USER_AGENT,
         },
     )
     with urllib.request.urlopen(req, timeout=60) as r:
@@ -131,6 +142,12 @@ def main() -> None:
             print(f"  ! failed for PMID {p.get('pmid')}: {e}")
     (HERE / "digest_with_summaries.json").write_text(json.dumps(out, indent=2))
     print(f"\nDone: {len(out)} summaries -> digest_with_summaries.json")
+    if not out:
+        # Never let a run sail on green and post an empty digest. If every
+        # summary call failed (or no papers arrived), turn the run red so
+        # the failure is impossible to miss.
+        print("ERROR: 0 summaries produced - refusing to build an empty digest.")
+        sys.exit(1)
 
 
 if __name__ == "__main__":
