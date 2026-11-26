@@ -17,7 +17,7 @@ BSc Biotechnology students and teachers. Anyone can join the channel with one ta
 
 ## How it works
 
-PubMed → n8n → AI summarisation → quality check → Telegram
+PubMed → Python program → AI summarisation → quality check → Telegram
 
 ## Status
 
@@ -26,7 +26,7 @@ In development. Project home and plan are set up; the workflow build is in progr
 ## Roadmap
 
 - [x] Project setup (GitHub home + README)
-- [ ] n8n workflow: PubMed fetch + AI summaries
+- [ ] Python program: PubMed fetch + AI summaries
 - [ ] Telegram channel delivery
 - [ ] Syllabus tagging
 - [ ] WhatsApp delivery (exploring)
