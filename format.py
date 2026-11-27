@@ -34,7 +34,7 @@ def label_for(p: dict) -> str:
 def build_markdown(papers: list[dict], today: str) -> str:
     lines = [
         "# Biotech Research Digest",
-        f"**{today}**  ·  {len(papers)} new papers, explained simply",
+        f"**{today}**  ·  {len(papers)} new papers",
         "",
     ]
     for p in papers:
@@ -63,7 +63,7 @@ def build_markdown(papers: list[dict], today: str) -> str:
 def build_telegram_posts(papers: list[dict], today: str) -> list[str]:
     header = (
         f"<b>Biotech Research Digest</b>\n{today}\n"
-        f"{len(papers)} new papers, explained in simple words."
+        f"{len(papers)} new papers."
     )
     posts = [header]
     for p in papers:
@@ -135,7 +135,7 @@ def build_pdf(papers: list[dict], today: str) -> None:
     story = [
         Paragraph("BIOTECH RESEARCH DIGEST", styles["kicker"]),
         Paragraph("Today's Digest", styles["title"]),
-        Paragraph(f"{today}  ·  {len(papers)} new papers, explained simply",
+        Paragraph(f"{today}  ·  {len(papers)} new papers",
                   styles["subtitle"]),
         Spacer(1, 6),
         HRFlowable(width="100%", thickness=0.7, color=rule),
