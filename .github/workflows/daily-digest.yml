@@ -1,10 +1,12 @@
 name: Daily Biotech Research Digest
 
-# Runs every morning at 08:00 IST (02:30 UTC) and can also be run by hand
-# from the Actions tab (workflow_dispatch).
+# Runs every morning at 07:53 IST (02:23 UTC) and can also be run by hand
+# from the Actions tab (workflow_dispatch). The 07:53 start is deliberate:
+# it keeps the digest landing by 08:00 while avoiding GitHub's busiest
+# half-hour slot, which delayed the 08:00 run by 58 minutes on 2026-11-27.
 on:
   schedule:
-    - cron: "30 2 * * *"
+    - cron: "23 2 * * *"
   workflow_dispatch:
 
 jobs:
