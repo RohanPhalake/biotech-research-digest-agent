@@ -6,7 +6,7 @@ name: Daily Biotech Research Digest
 # half-hour slot, which delayed the 08:00 run by 58 minutes on 2026-11-27.
 on:
   schedule:
-    - cron: "23 2 * * *"
+    - cron: "53 1 * * *"
   workflow_dispatch:
 
 jobs:
