@@ -26,9 +26,9 @@ In development. Project home and plan are set up; the workflow build is in progr
 ## Roadmap
 
 - [x] Project setup (GitHub home + README)
-- [ ] Python program: PubMed fetch + AI summaries
-- [ ] Telegram channel delivery
-- [ ] Syllabus tagging
+- [x] Python program: PubMed fetch + AI summaries
+- [x] Telegram channel delivery
+- [x] Syllabus tagging
 - [ ] WhatsApp delivery (exploring)
 
 ## About
