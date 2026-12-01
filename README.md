@@ -13,7 +13,7 @@ Every morning, the agent:
 
 ## Who it is for
 
-BSc Biotechnology students and teachers. Anyone can join the channel with one tap — no accounts, no logins. New discoveries and important research updates lead the digest; a syllabus-only view is there whenever a student wants just the syllabus-relevant papers.
+BSc Biotechnology students and teachers. Anyone can join the channel with one tap — no accounts, no logins: https://t.me/biotechresearchdigest New discoveries and important research updates lead the digest; a syllabus-only view is there whenever a student wants just the syllabus-relevant papers.
 
 ## How it works
 
@@ -21,7 +21,7 @@ PubMed → Python program → AI summarisation → quality check → Telegram
 
 ## Status
 
-In development. Project home and plan are set up; the workflow build is in progress.
+Live. A new digest is posted to the Telegram channel every morning by around 8:00 AM IST. The pipeline runs on GitHub Actions and includes a duplicate-protection lock, so only one digest can ever go out per day.
 
 ## Roadmap
 
