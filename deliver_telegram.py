@@ -25,9 +25,41 @@ import time
 import urllib.parse
 import urllib.request
 import uuid
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 HERE = Path(__file__).parent
+
+# The "posted today" lock. After a digest is delivered, today's date
+# (IST, the timezone the digest is dated in) is written to this file,
+# and the workflow commits it back to the repo. Before posting, this
+# script reads the file: if it already holds today's date, the digest
+# for today is already in the channel, so the run stops here and sends
+# nothing. That is what makes a second run on the same day harmless -
+# a late scheduled run and a manual re-run can never post twice.
+# (One honest limit: if two runs started in the very same minute, both
+# could read the file before either writes it. In practice that never
+# happens - there is one schedule, and the morning watchdog waits for
+# a run in progress instead of starting another.)
+IST = ZoneInfo("Asia/Kolkata")
+MARKER = HERE / "state" / "last_posted.txt"
+
+
+def today_ist() -> str:
+    return datetime.now(IST).date().isoformat()
+
+
+def already_posted_today() -> bool:
+    try:
+        return MARKER.read_text().strip() == today_ist()
+    except FileNotFoundError:
+        return False
+
+
+def mark_posted_today() -> None:
+    MARKER.parent.mkdir(parents=True, exist_ok=True)
+    MARKER.write_text(today_ist() + "\n")
 
 
 def send(token: str, channel: str, text: str) -> None:
@@ -76,6 +108,12 @@ def main() -> None:
         print("Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHANNEL_ID to enable it.")
         return
 
+    # Posted-today lock: one digest per day, ever.
+    if already_posted_today():
+        print(f"Digest for {today_ist()} was already posted - "
+              "stopping here, nothing sent.")
+        return
+
     posts = json.loads((HERE / "telegram_posts.json").read_text())
     for i, post in enumerate(posts):
         send(token, channel, post)
@@ -90,6 +128,10 @@ def main() -> None:
         print("  posted the full digest PDF")
 
     print(f"Done: {len(posts)} posts plus the PDF delivered to the channel")
+    # Full delivery succeeded - write today's date so a later run
+    # today sees it and stops. The workflow's next step commits it.
+    mark_posted_today()
+    print(f"  recorded {today_ist()} as posted")
 
 
 if __name__ == "__main__":
