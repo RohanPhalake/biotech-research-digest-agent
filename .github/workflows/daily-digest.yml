@@ -1,7 +1,7 @@
 name: Daily Biotech Research Digest
 
-# Runs every morning at 07:53 IST (02:23 UTC) and can also be run by hand
-# from the Actions tab (workflow_dispatch). The 07:53 start is deliberate:
+# Runs every morning at 07:23 IST (01:53 UTC) and can also be run by hand
+# from the Actions tab (workflow_dispatch). The 07:23 start is deliberate:
 # it keeps the digest landing by 08:00 while avoiding GitHub's busiest
 # half-hour slot, which delayed the 08:00 run by 58 minutes on 2026-11-27.
 on:
@@ -12,6 +12,10 @@ on:
 jobs:
   digest:
     runs-on: ubuntu-latest
+    # The run writes back one small file (state/last_posted.txt) - the
+    # "posted today" marker - so this job needs write access to the repo.
+    permissions:
+      contents: write
     steps:
       - name: Get the code
         uses: actions/checkout@v4
@@ -42,6 +46,19 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
         run: python deliver_telegram.py
+
+      - name: Record that today is posted
+        # deliver_telegram.py wrote today's date into
+        # state/last_posted.txt. Commit it, so a second run today sees
+        # the marker and stops instead of posting twice. If the marker
+        # is unchanged (the run stopped early because today was already
+        # posted), there is nothing to commit and this step still passes.
+        run: |
+          git config user.name "digest-bot"
+          git config user.email "digest-bot@users.noreply.github.com"
+          git add state/last_posted.txt
+          git commit -m "Mark digest posted for $(cat state/last_posted.txt)" || echo "Nothing new to record"
+          git push
 
       - name: Keep today's digest as a file
         uses: actions/upload-artifact@v4
