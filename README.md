@@ -13,7 +13,7 @@ Every morning, the agent:
 
 ## Who it is for
 
-BSc Biotechnology students and teachers. Anyone can join the channel with one tap — no accounts, no logins: https://t.me/biotechresearchdigest New discoveries and important research updates lead the digest; a syllabus-only view is there whenever a student wants just the syllabus-relevant papers.
+BSc Biotechnology students and teachers. Anyone can join the channel with one tap, no accounts, no logins: https://t.me/biotechresearchdigest New discoveries and important research updates lead the digest; a syllabus-only view is there whenever a student wants just the syllabus-relevant papers.
 
 ## How it works
 
