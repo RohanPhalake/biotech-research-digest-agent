@@ -7,13 +7,13 @@ A daily research digest for biotechnology students, built by a biotechnology stu
 Every morning, the agent:
 
 1. Fetches the newest papers from PubMed
-2. Summarises each one in simple, student-friendly language
+2. Summarises each one in simple, student friendly language
 3. Tags it with the syllabus subject and unit it connects to (Cell Biology, Biochemistry, Molecular Biology)
 4. Posts one clean digest to a Telegram channel
 
 ## Who it is for
 
-BSc Biotechnology students and teachers. Anyone can join the channel with one tap, no accounts, no logins: https://t.me/biotechresearchdigest New discoveries and important research updates lead the digest; a syllabus-only view is there whenever a student wants just the syllabus-relevant papers.
+BSc Biotechnology students and teachers. Anyone can join the channel with one tap, no accounts, no logins: https://t.me/biotechresearchdigest New discoveries and important research updates lead the digest. A syllabus only view is there whenever a student wants just the syllabus relevant papers.
 
 ## How it works
 
@@ -24,7 +24,7 @@ https://github.com/user-attachments/assets/a0282ef5-383e-48c9-a9d2-5a58d7a08505
 
 ## Status
 
-Live. A new digest is posted to the Telegram channel every morning by around 8:00 AM IST. The pipeline runs on GitHub Actions and includes a duplicate-protection lock, so only one digest can ever go out per day.
+Live. A new digest is posted to the Telegram channel every morning by around 8:00 AM IST. The pipeline runs on GitHub Actions and includes a duplicate protection lock, so only one digest can ever go out per day.
 
 ## Roadmap
 
